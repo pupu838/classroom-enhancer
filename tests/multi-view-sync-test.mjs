@@ -14,10 +14,13 @@ try{
  clock.currentTime=123;sync.setVisible(['room']);assert.equal(clock.currentTime,123);assert.equal(room.currentTime,121);assert.equal(slides.paused,true);
  clock.playbackRate=1.75;clock.dispatchEvent(new Event('ratechange'));assert(Math.abs(room.playbackRate-1.75)<.001);
  clock.playbackRate=5;clock.dispatchEvent(new Event('ratechange'));assert(Math.abs(room.playbackRate-5)<.001,'5x video must propagate to auxiliary views');
- clock.paused=true;clock.dispatchEvent(new Event('pause'));assert.equal(room.paused,true);
+ room._time=120.4;clock.paused=true;clock.dispatchEvent(new Event('pause'));
+ assert.equal(room.paused,true);assert.equal(room.currentTime,121,'pausing aligns the visible frame without moving the clock');
  clock.paused=false;clock.dispatchEvent(new Event('playing'));await Promise.resolve();await Promise.resolve();assert.equal(room.paused,false);
  clock.dispatchEvent(new Event('waiting'));assert.equal(room.paused,true);sync.sync();assert.equal(room.paused,true);
+ clock._time=124;
  clock.dispatchEvent(new Event('playing'));await Promise.resolve();await Promise.resolve();assert.equal(room.paused,false);
+ assert.equal(room.currentTime,122,'buffering recovery immediately aligns the visible frame');
  clock.currentTime=100;
  clock.buffered={length:1,start:()=>0,end:()=>clock.currentTime+.5};
  sync.setVisible(['room','slides']);sync.sync();assert(sync.isConserving());assert.equal(room.paused,true,'pause helper videos to reserve bandwidth for clock audio');
@@ -26,6 +29,13 @@ try{
  sync.sync();assert(sync.isConserving(),'hysteresis must prevent repeated helper rebuffering');
  clock.buffered={length:1,start:()=>0,end:()=>clock.currentTime+10};
  sync.sync();await Promise.resolve();await Promise.resolve();assert(!sync.isConserving(),'recover secondary video once master audio has safe lead');
+ sync.setSlidesCorrection(2);assert.equal(slides.currentTime,102);assert.equal(room.currentTime,98);assert.equal(clock.currentTime,100);
+ slides.seeking=true;clock.currentTime=120;clock.dispatchEvent(new Event('seeked'));
+ slides.seeking=false;slides.dispatchEvent(new Event('seeked'));
+ assert.equal(slides.currentTime,122,'an in-flight secondary seek must not discard a newer master seek');
+ clock.dispatchEvent(new Event('waiting'));clock.currentTime=997;
+ clock.buffered={length:1,start:()=>0,end:()=>clock.duration};
+ clock.dispatchEvent(new Event('playing'));assert(!sync.isConserving(),'a fully buffered ending can recover with under eight seconds remaining');
  delete clock.buffered;
  clock.currentTime=1;sync.sync(true);assert(events.some(event=>event.id==='room'&&event.state==='absent'));
  console.log('PASS three-view timing offsets, angle switch, audio-priority buffering hysteresis, play/pause sync, no tiny-drift hard seeks');

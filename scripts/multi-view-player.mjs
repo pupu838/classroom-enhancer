@@ -42,6 +42,9 @@ const css=`
 #ce-multiview .ce-time{font-variant-numeric:tabular-nums;font-size:12px}#ce-multiview .ce-audio-track{max-width:150px}#ce-multiview .art-bottom{display:none!important}
 #ce-multiview{display:flex;flex-direction:column}#ce-multiview .ce-player-stage{flex:0 1 auto;min-height:120px}
 #ce-multiview:fullscreen,#ce-multiview:-webkit-full-screen,#ce-multiview.nwa-stage{max-height:none!important}
+#ce-multiview .ce-slide-calibration{flex-shrink:0;padding:8px 10px;background:#182335}
+#ce-multiview .ce-slide-calibration summary{cursor:pointer}
+#ce-multiview .ce-slide-calibration div{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:6px}
 `;
 const lessonId=()=>classroomLessonId();
 
@@ -157,6 +160,30 @@ export async function mountMultiViewPlayer({sources,originalVideos,PlayerClass=A
   const transport=document.createElement('div');transport.className='ce-transport';transport.innerHTML='<button class="ce-play" aria-label="播放或暂停">播放</button><button class="ce-back" aria-label="后退10秒">−10秒</button><input class="ce-seek" aria-label="播放进度" type="range" min="0" max="1" step="0.1" value="0"><span class="ce-time"></span><button class="ce-forward" aria-label="前进10秒">+10秒</button><label>音频 <select class="ce-audio-track" aria-label="选择音频"></select></label><span class="ce-audio-message" role="status"></span>';stage.after(transport);
   const play=transport.querySelector('.ce-play'),seek=transport.querySelector('.ce-seek'),time=transport.querySelector('.ce-time'),audioSelect=transport.querySelector('.ce-audio-track'),audioMessage=transport.querySelector('.ce-audio-message');
   const retryAudio=document.createElement('button');retryAudio.type='button';retryAudio.textContent='重试音轨';retryAudio.hidden=true;audioMessage.after(retryAudio);
+  if(views.length>1&&views.some(view=>view.id==='slides')){
+   const id=lessonId(),key=id&&'ce-slides-correction-v1:'+id;
+   let correction=0;
+   try{if(key)correction=Math.max(-30,Math.min(30,Number(localStorage.getItem(key))||0));}catch{}
+   const calibration=document.createElement('details');
+   calibration.className='ce-slide-calibration';
+   calibration.innerHTML='<summary>课件校准</summary><div><button type="button" data-step="-0.5">课件快了 −0.5 秒</button><button type="button" data-step="0.5">课件慢了 +0.5 秒</button><button type="button" data-step="0">重置</button><output aria-live="polite"></output></div>';
+   transport.after(calibration);
+   const output=calibration.querySelector('output');
+   function showCorrection(){
+    const value=correction.toFixed(1);
+    output.textContent='本节课 '+(correction>0?'+':'')+value+' 秒';
+    sync.setSlidesCorrection(correction);
+   }
+   for(const button of calibration.querySelectorAll('button')){
+    const step=Number(button.dataset.step);
+    listen(button,'click',()=>{
+     correction=step===0?0:Math.max(-30,Math.min(30,correction+step));
+     try{if(key){if(correction)localStorage.setItem(key,String(correction));else localStorage.removeItem(key);}}catch{}
+     showCorrection();
+    });
+   }
+   showCorrection();
+  }
   for(const view of views){const option=document.createElement('option');option.value=view.id;option.textContent=view.label+'音频';audioSelect.append(option);}audioSelect.value=primary.id;
   const format=value=>{value=Math.max(0,Math.floor(value||0));return Math.floor(value/60)+':'+String(value%60).padStart(2,'0');};let scrubbing=false;
   function updateTransport(){
